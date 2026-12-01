@@ -119,6 +119,8 @@
       <button class="mini" data-h="72" onclick="filtrarV(this)">3 días</button>
       <button class="mini activo" data-h="168" onclick="filtrarV(this)">7 días</button>
     </div>
+    <button onclick="verPatrones()" id="btnPat">📊 Qué tienen en común los virales de tu nicho</button>
+    <div id="patrones"></div>
     <div id="virales" class="grid"></div>
   </section>
 
@@ -130,6 +132,7 @@
       <input id="pTitulo" placeholder="Título (máx. 100 caracteres)" maxlength="100">
       <textarea id="pDesc" placeholder="Descripción y hashtags" style="width:100%;min-height:80px;background:#111;color:var(--texto);border:1px solid #333;border-radius:10px;padding:10px;font-size:15px;margin-bottom:10px"></textarea>
       <label>Fecha y hora de publicación (hora de RD)<input id="pHora" type="datetime-local"></label>
+      <label>Visibilidad<select id="pPriv"><option value="">Pública (o programada si pones hora)</option><option value="unlisted">No listado (solo con el enlace)</option><option value="private">Privado</option></select></label>
       <button class="btn" id="pBtn" onclick="programar()">Subir y programar</button>
       <div id="msg7" class="msg"></div>
     </div>
@@ -387,8 +390,10 @@ function pintarRadar(d) {
     <span class="chip" data-t="${esc(v.titulo)}" onclick="usarTema(this.dataset.t)">Analizar tema</span>
     <span class="chip" data-id="${esc(v.video_id)}" onclick="estudiar(this.dataset.id)">🔬 Estudiar y crear mi versión</span></div></div>`).join("")
     : '<p class="msg">Nada todavía. Agrega canales y pulsa «Revisar ahora».</p>';
-  $("radarCanales").innerHTML = d.competidores.map((c) => `<div class="tarjeta fila" style="justify-content:space-between">
-    <span><b>${esc(c.nombre)}</b></span><button class="mini" data-id="${esc(c.channel_id)}" onclick="quitarComp(this.dataset.id)">Quitar (no vuelve)</button></div>`).join("");
+  $("radarCanales").innerHTML = (d.raices?.length ? `<p class="msg">Tus palabras clave para encontrar competidores: ${d.raices.map((r) => `<span class="chip">${esc(r)}…</span>`).join("")}</p>` : "") +
+    d.competidores.map((c) => `<div class="tarjeta fila" style="justify-content:space-between">
+    <span><b>${esc(c.nombre)}</b>${c.relevancia !== null && c.relevancia !== undefined ? ` · <span class="${c.relevancia >= 50 ? "Alta" : c.relevancia >= 25 ? "Media" : "Baja"}">${c.relevancia}% de tu tema</span>` : ""}${c.motivo ? `<br><small class="msg">${esc(c.motivo)}</small>` : ""}${c.entrada !== "auto" ? ` <small class="msg">(agregado por ti)</small>` : ""}</span><button class="mini" data-id="${esc(c.channel_id)}" onclick="quitarComp(this.dataset.id)">Quitar (no vuelve)</button></div>`).join("") +
+    (d.quitadosAuto?.length ? `<h2>Quitados solos por no ser de tu tema</h2><p class="msg">${d.quitadosAuto.map((q) => esc(q.nombre)).join(" · ")}</p>` : "");
 }
 async function cargarRadar() {
   cargados.radar = true; $("msg3").textContent = "Cargando…";
@@ -403,7 +408,7 @@ window.agregarComp = async () => {
 window.quitarComp = async (id) => { try { await api("competidor_quitar", { id }); cargarRadar(); } catch (e) { fallo("msg3")(e); } };
 window.revisarRadar = async () => {
   $("msg3").textContent = "Revisando canales… puede tardar un minuto.";
-  try { const r = await api("radar_revisar"); pintarRadar(r); $("msg3").textContent += ` · ${r.agregados || 0} canales nuevos · ${r.ideas || 0} ideas nuevas`; if (r.errores?.length) avisar("Radar: " + r.errores.join(" | ")); }
+  try { const r = await api("radar_revisar"); pintarRadar(r); $("msg3").textContent += ` · ${r.agregados || 0} canales nuevos · ${r.quitados?.length || 0} quitados por no ser de tu tema · ${r.ideas || 0} ideas nuevas`; if (r.errores?.length) avisar("Radar: " + r.errores.join(" | ")); }
   catch (e) { fallo("msg3")(e); }
 };
 
@@ -487,6 +492,26 @@ function pintarVirales(nicho, encontrados) {
       <div class="acciones" style="margin-top:auto"><button class="mini btn" data-id="${esc(v.video_id)}" onclick="estudiar(this.dataset.id)">🔬 Estudiar y crear mi versión</button><button class="mini" data-t="${esc(v.titulo)}" data-id="${esc(v.video_id)}" onclick="guardarViral(this.dataset.t, this.dataset.id)">+ Idea</button></div>
     </div></div>`).join("") : '<p class="msg">Nada en este rango. Pulsa «Buscar» o cambia el filtro.</p>';
 }
+window.verPatrones = async () => {
+  const box = $("patrones");
+  if (box.innerHTML) { box.innerHTML = ""; return; }
+  box.innerHTML = '<p class="msg">Analizando los virales…</p>';
+  try {
+    const p = await api("patrones");
+    if (!p.n) { box.innerHTML = '<p class="msg">Primero pulsa «Buscar» para traer virales.</p>'; return; }
+    const max = (l) => Math.max(...l.map((x) => x.vph), 1);
+    const barras = (titulo, l, clic) => l.length ? `<h3 style="margin-top:12px">${titulo}</h3>` + l.map((x) => `<div class="fila" ${clic ? `style="cursor:pointer" data-t="${esc(x.k)}" onclick="${clic}(this.dataset.t)"` : ""}><span><b>${esc(x.k)}</b></span><span>${x.n} videos · ${compacto(x.vph)}/hora</span></div><div class="barra"><div style="width:${Math.max(4, 100 * x.vph / max(l))}%"></div></div>`).join("") : "";
+    box.innerHTML = `<div class="tarjeta"><h3>📊 Patrones de ${p.n} virales de la semana</h3>
+      <div class="aviso">🧪 Receta que más se repite: ${esc(p.receta)}${p.conEmoji ? ` · ${p.conEmoji}% usa emojis en el título` : ""}</div>
+      ${barras("Tipo de gancho (por velocidad)", p.ganchos)}
+      ${barras("Formato", p.formatos)}
+      ${barras("Duración", p.duraciones)}
+      ${barras("Palabras clave que más empujan (toca una para buscarla)", p.palabras, "buscarPalabra")}
+      ${p.hashtags.length ? `<h3 style="margin-top:12px">Hashtags más usados</h3><div class="chips">${p.hashtags.map((h) => `<span class="chip">${esc(h.k)} · ${h.n}</span>`).join("")}</div>` : ""}
+    </div>`;
+  } catch (e) { box.innerHTML = '<p class="msg">Error: ' + esc(e.message) + '</p>'; }
+};
+window.buscarPalabra = (t) => { $("vq").value = t; $("patrones").innerHTML = ""; buscarVirales(); };
 window.guardarViral = async (t, id) => {
   try { await api("idea_agregar", { idea: { tema: t, gancho: "Viral: youtube.com/watch?v=" + id, formato: "" } }); $("msg6").textContent = "Guardada en Ideas."; cargados.ideas = false; }
   catch (e) { fallo("msg6")(e); }
@@ -516,15 +541,43 @@ window.estudiar = async (id) => {
       <div class="chips">${e.ganchos.map((g) => `<span class="chip">${esc(g)}</span>`).join("")}<span class="chip">${e.palabrasTitulo} palabras en el título</span></div>
       ${e.alcance !== null && e.alcance > 3 ? '<p class="msg">📣 Llegó a mucha más gente que sus suscriptores: el algoritmo lo empujó por retención, no por la base de fans. Es el tipo de video que más conviene estudiar.</p>' : ""}
       ${e.hashtags.length ? `<div class="chips">${e.hashtags.map((h) => `<span class="chip">${esc(h)}</span>`).join("")}</div>` : ""}
+      <h2>Palabra clave y formato</h2>
+      <div class="fila"><span>Formato: <b>${esc(e.formato)}</b></span><span>Duración: <b>${e.duracion} s</b></span></div>
+      <div class="chips">${(e.claves?.principales || []).map((k) => `<span class="chip" data-t="${esc(k.palabra)}" onclick="cerrarModal();usarTema(this.dataset.t)">🔑 ${esc(k.palabra)} · ${k.sugerencias ? k.sugerencias + " búsquedas sugeridas" : "poca búsqueda"}</span>`).join("")}${(e.claves?.otras || []).map((k) => `<span class="chip">${esc(k)}</span>`).join("")}</div>
+      <p class="msg">Toca una palabra clave para medir su demanda en «Analizar tema».</p>
+      <h2>Guion del video</h2>
+      <div id="guionBox">${e.guion ? pintarGuion(e.guion) : '<p class="msg">YouTube no entregó la transcripción automática de este video. Pégala abajo y pulsa «Analizar guion».</p>'}</div>
       <h2>Crea tu versión</h2>
-      <div class="paso"><b class="n">1</b><span>Abre el Short, toca <b>⋯ → Mostrar transcripción</b>, copia el texto y pégalo aquí (opcional, pero hace el análisis mucho mejor).</span></div>
-      <textarea id="trans" placeholder="Transcripción del video (opcional)"></textarea>
+      <div class="paso"><b class="n">1</b><span>${e.transcripcion ? "✅ Transcripción traída sola (revísala si quieres)." : "Abre el Short, toca <b>⋯ → Mostrar transcripción</b>, copia el texto y pégalo aquí (opcional, pero hace el análisis mucho mejor)."}</span></div>
+      <textarea id="trans" placeholder="Transcripción del video (opcional)">${esc(e.transcripcion || "")}</textarea>
+      <div class="acciones"><button class="mini" onclick="analizarGuionPegado()">🧩 Analizar guion</button></div>
       <div class="paso"><b class="n">2</b><span>Elige cómo adaptarlo:</span></div>
       <div class="chips" id="modo"><button class="mini activo" data-m="adaptar" onclick="elegirModo(this)">Misma dinámica, tema adaptado a ${esc(canal)}</button><button class="mini" data-m="nueva" onclick="elegirModo(this)">Historia nueva con la misma estructura</button></div>
       <div class="paso"><b class="n">3</b><span>Pídeselo a Claude con todo el desglose:</span></div>
       <div class="acciones"><button class="btn" onclick="crearVersion()">✍️ Crear mi Short con Claude</button><button class="mini" onclick="crearVersion(true)">Solo copiar el pedido</button><button class="mini" onclick="guardarViral(estudioActual.titulo, estudioActual.video_id)">+ Guardar en Ideas</button></div>
       <div id="msgE" class="msg"></div>`;
   } catch (err) { $("modalCaja").innerHTML = '<p class="msg">Error: ' + esc(err.message) + '</p><button class="mini" onclick="cerrarModal()">Cerrar</button>'; }
+};
+function pintarGuion(g) {
+  if (!g) return '<p class="msg">Sin texto para analizar.</p>';
+  return `<div class="tarjeta" style="background:#0f0f0f">
+    <div class="msg">Gancho (primera frase):</div><p style="margin:4px 0 8px"><b>«${esc(g.gancho)}»</b></p>
+    <div class="chips">${g.tipoGancho.map((t) => `<span class="chip">${esc(t)}</span>`).join("")}</div>
+    <div class="kpis">
+      <div class="kpi"><small>Estructura</small><b style="font-size:15px">${esc(g.estructura)}</b></div>
+      <div class="kpi"><small>Estilo</small><b style="font-size:15px">${esc(g.persona)}</b></div>
+      <div class="kpi"><small>Cierre</small><b style="font-size:15px">${esc(g.cierre)}</b></div>
+      <div class="kpi"><small>Ritmo</small><b>${g.ppm ?? "—"}</b><small>palabras por minuto</small></div>
+      <div class="kpi"><small>Frases</small><b>${g.oraciones}</b><small>${g.segPorFrase ? "una cada " + g.segPorFrase + " s" : g.palabras + " palabras"}</small></div>
+      <div class="kpi"><small>Giros</small><b>${g.giros}</b><small>${g.preguntas} preguntas · ${g.numeros} cifras</small></div>
+    </div>
+    ${g.claves.length ? `<div class="msg" style="margin-top:8px">Palabras que repite el guion:</div><div class="chips">${g.claves.map((k) => `<span class="chip">${esc(k)}</span>`).join("")}</div>` : ""}
+    <div class="msg">Última frase: «${esc(g.ultimaFrase)}»</div></div>`;
+}
+window.analizarGuionPegado = async () => {
+  const t = $("trans").value.trim(); if (!t) { $("msgE").textContent = "Pega primero la transcripción."; return; }
+  try { const r = await api("analizar_guion", { texto: t, duracion: estudioActual?.duracion }); estudioActual.guion = r.guion; $("guionBox").innerHTML = pintarGuion(r.guion); $("msgE").textContent = "Guion analizado. Ya va incluido en el pedido a Claude."; }
+  catch (e) { $("msgE").textContent = "Error: " + e.message; }
 };
 let modoVersion = "adaptar";
 window.elegirModo = (b) => { modoVersion = b.dataset.m; [...$("modo").children].forEach((x) => x.classList.toggle("activo", x === b)); };
@@ -541,7 +594,9 @@ window.crearVersion = async (soloCopiar) => {
     `- Enlace: https://youtube.com/shorts/${e.video_id}`,
     `- ${e.vistas} vistas en ${e.horas} horas (${e.vph} por hora) · alcance ${e.alcance ?? "?"}× sus suscriptores`,
     `- Me gusta: ${e.like1000} por 1.000 · Comentarios: ${e.com1000} por 1.000 · Duración: ${e.duracion} s · Publicado: ${e.publicado}`,
-    `- Tipo de gancho detectado: ${e.ganchos.join(", ")}`,
+    `- Tipo de gancho del título: ${e.ganchos.join(", ")} · Formato: ${e.formato}`,
+    e.claves?.principales?.length ? `- Palabras clave: ${e.claves.principales.map((k) => k.palabra).join(", ")}` : ``,
+    e.guion ? `- Guion: gancho «${e.guion.gancho}» (${e.guion.tipoGancho.join(", ")}) · estructura ${e.guion.estructura} · ${e.guion.persona} · ${e.guion.ppm ?? "?"} palabras por minuto · ${e.guion.giros} giros · cierre: ${e.guion.cierre}` : ``,
     e.hashtags.length ? `- Hashtags: ${e.hashtags.join(" ")}` : ``,
     e.descripcion ? `- Descripción: ${e.descripcion.replace(/\s+/g, " ").slice(0, 300)}` : ``,
     trans ? `\nTRANSCRIPCIÓN (solo para analizar el ritmo y la estructura, no para copiar):\n${trans.slice(0, 4000)}` : ``,
@@ -564,13 +619,19 @@ window.crearVersion = async (soloCopiar) => {
 async function cargarProgramados() {
   try {
     const d = await api("programados");
-    const etiqueta = { subiendo: "⏳ Subiendo", programado: "🗓️ Programado", publicado: "✅ Publicado", error: "⚠️ Error", pendiente: "⏳ Pendiente" };
+    const etiqueta = { subiendo: "⏳ Subiendo", programado: "🗓️ Programado", publicado: "✅ Subido", error: "⚠️ Error", pendiente: "⏳ Pendiente", borrado: "🗑️ Borrado" };
     $("programados").innerHTML = d.programados.length ? d.programados.map((p) => `<div class="tarjeta">
       <h3>${esc(p.titulo)}</h3>
       <div class="fila"><span><b>${etiqueta[p.estado] || esc(p.estado)}</b></span>${p.publicar_en ? `<span>${new Date(p.publicar_en).toLocaleString("es-DO")}</span>` : "<span>al momento</span>"}${p.video_id ? `<a href="https://youtube.com/shorts/${esc(p.video_id)}" target="_blank">Ver en YouTube</a>` : ""}</div>
-      ${p.error ? `<div class="estado">${esc(p.error)}</div>` : ""}</div>`).join("") : '<p class="msg">Todavía no has programado nada en este canal.</p>';
+      ${p.error ? `<div class="estado">${esc(p.error)}</div>` : ""}
+      ${p.video_id && p.estado !== "borrado" ? `<div class="acciones"><button class="mini" onclick="borrarVideo(${p.id})">🗑️ Borrar de YouTube</button></div>` : ""}</div>`).join("") : '<p class="msg">Todavía no has programado nada en este canal.</p>';
   } catch (e) { fallo("msg7")(e); }
 }
+window.borrarVideo = async (id) => {
+  $("msg7").textContent = "Borrando de YouTube…";
+  try { await api("video_borrar", { id }); $("msg7").textContent = "🗑️ Borrado de YouTube y de la app."; cargarProgramados(); }
+  catch (e) { fallo("msg7")(e); }
+};
 window.programar = async () => {
   const f = $("pArchivo").files[0];
   if (!f) { $("msg7").textContent = "Elige el video."; return; }
@@ -585,11 +646,13 @@ window.programar = async () => {
     if (error) throw new Error("No se pudo subir: " + error.message);
     $("msg7").textContent = "3/3 Enviando a YouTube…";
     const hora = $("pHora").value ? new Date($("pHora").value).toISOString() : null;
-    const r = await api("programar", { path: u.path, titulo: $("pTitulo").value, descripcion: $("pDesc").value, publicar_en: hora });
-    $("msg7").innerHTML = r.publishAt
+    const r = await api("programar", { path: u.path, titulo: $("pTitulo").value, descripcion: $("pDesc").value, publicar_en: hora, privacidad: $("pPriv").value });
+    $("msg7").innerHTML = r.bloqueado
+      ? `⚠️ YouTube lo dejó privado aunque pediste «${esc(r.pedida)}»: Google exige la auditoría de la app para publicar. <a href="https://youtube.com/shorts/${esc(r.video_id)}" target="_blank">Ver</a>`
+      : r.publishAt
       ? `✅ Listo: subido como privado y programado para ${new Date(r.publishAt).toLocaleString("es-DO")}. <a href="https://youtube.com/shorts/${esc(r.video_id)}" target="_blank">Ver</a>`
       : `✅ Subido con privacidad «${esc(r.privacidad)}». <a href="https://youtube.com/shorts/${esc(r.video_id)}" target="_blank">Ver</a>${r.privacidad !== "public" ? " · Si debía ser público y quedó privado, YouTube está aplicando la restricción de apps no verificadas." : ""}`;
-    ["pArchivo", "pTitulo", "pDesc", "pHora"].forEach((i) => $(i).value = "");
+    ["pArchivo", "pTitulo", "pDesc", "pHora", "pPriv"].forEach((i) => $(i).value = "");
     cargarProgramados();
   } catch (e) { fallo("msg7")(e); cargarProgramados(); }
   $("pBtn").disabled = false;
