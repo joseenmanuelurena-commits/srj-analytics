@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0b0b0b">
+<title>SR. J Analytics</title>
+<style>
+  :root { --oro:#d4af37; --fondo:#0b0b0b; --tarjeta:#161616; --texto:#eee; --gris:#999; --verde:#4caf50; --amarillo:#e0b33a; --rojo:#e05a4f; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; background:var(--fondo); color:var(--texto); }
+  header { padding:14px 16px; border-bottom:1px solid #222; display:flex; justify-content:space-between; align-items:center; gap:10px; }
+  header h1 { margin:0; font-size:19px; color:var(--oro); letter-spacing:.5px; white-space:nowrap; }
+  header select { width:auto; max-width:55%; margin:0; padding:8px; font-size:14px; }
+  nav { display:flex; gap:6px; padding:12px 16px; overflow-x:auto; }
+  nav button { white-space:nowrap; }
+  button { background:transparent; color:var(--oro); border:1px solid var(--oro); border-radius:20px; padding:8px 14px; font-size:14px; cursor:pointer; }
+  button.activo, .btn { background:var(--oro); color:#000; }
+  button.mini { padding:4px 10px; font-size:12px; }
+  button:disabled { opacity:.5; }
+  main { padding:0 16px 40px; max-width:760px; margin:0 auto; }
+  .oculto { display:none !important; }
+  .tarjeta { background:var(--tarjeta); border-radius:12px; padding:14px; margin:10px 0; }
+  .tarjeta h3 { margin:0 0 6px; font-size:15px; }
+  h2 { font-size:15px; color:var(--oro); margin:22px 0 6px; }
+  .fila { display:flex; flex-wrap:wrap; gap:6px 14px; font-size:13px; color:var(--gris); align-items:center; }
+  .fila b { color:var(--texto); }
+  .estado { margin-top:6px; font-size:13px; }
+  input, select { width:100%; padding:12px; border-radius:10px; border:1px solid #333; background:#111; color:var(--texto); font-size:16px; margin-bottom:10px; }
+  label { font-size:13px; color:var(--gris); }
+  .msg { color:var(--gris); font-size:13px; margin:8px 0; }
+  .aviso { background:#2a2410; border:1px solid #5a4a14; border-radius:10px; padding:10px 12px; font-size:14px; margin:10px 0; }
+  a { color:var(--oro); }
+  .puntaje { font-size:48px; font-weight:700; line-height:1; }
+  .Alta { color:var(--verde); } .Media { color:var(--amarillo); } .Baja { color:var(--rojo); }
+  .barra { height:6px; background:#2a2a2a; border-radius:3px; margin:3px 0 8px; }
+  .barra div { height:6px; background:var(--oro); border-radius:3px; }
+  .chip { display:inline-block; border:1px solid #333; border-radius:14px; padding:4px 10px; margin:3px 4px 3px 0; font-size:13px; cursor:pointer; }
+  .mult { font-weight:700; color:var(--oro); }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  td, th { text-align:left; padding:6px 4px; border-bottom:1px solid #222; }
+  th { color:var(--gris); font-weight:500; }
+  .dos { display:flex; gap:8px; align-items:center; } .dos input { margin:0; }
+  .metas { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .metas input { margin:0; }
+  #login { max-width:380px; margin:40px auto; padding:0 16px; }
+</style>
+</head>
+<body>
+<!-- ===== Inicio de sesión ===== -->
+<section id="login" class="oculto">
+  <h1 style="color:var(--oro)">SR. J Analytics</h1>
+  <p class="msg">Entra con tu correo. La primera cuenta que se registra queda como dueña de la app.</p>
+  <input id="email" type="email" placeholder="Correo" autocomplete="email">
+  <input id="clave" type="password" placeholder="Contraseña (mínimo 8)" autocomplete="current-password">
+  <div class="dos"><button class="btn" onclick="entrar()">Entrar</button><button onclick="registrar()">Crear cuenta</button></div>
+  <div id="msgLogin" class="msg"></div>
+</section>
+
+<!-- ===== App ===== -->
+<div id="app" class="oculto">
+<header>
+  <h1>SR. J Analytics</h1>
+  <select id="canal" onchange="cambiarCanal()"></select>
+</header>
+<nav>
+  <button id="t1" class="activo" onclick="tab(1)">Mi canal</button>
+  <button id="t2" onclick="tab(2)">Analizar tema</button>
+  <button id="t3" onclick="tab(3)">Radar</button>
+  <button id="t4" onclick="tab(4)">Ideas</button>
+  <button id="t5" onclick="tab(5)">Ajustes</button>
+</nav>
+<main>
+  <div id="avisoGlobal"></div>
+
+  <section id="s1">
+    <button class="btn" onclick="actualizar()">Actualizar ahora</button>
+    <div id="msg1" class="msg"></div>
+    <div id="busquedas"></div>
+    <div id="panel"></div>
+  </section>
+
+  <section id="s2" class="oculto">
+    <input id="tema" placeholder="Tema en español, ej.: efecto Stroop" onkeydown="if(event.key==='Enter')analizar()">
+    <button class="btn" onclick="analizar()">Analizar tema</button>
+    <div id="msg2" class="msg">Cada análisis gasta 1 de unas 100 búsquedas diarias gratis.</div>
+    <div id="res"></div>
+  </section>
+
+  <section id="s3" class="oculto">
+    <div class="dos"><input id="comp" placeholder="@canal o enlace del canal"><button class="btn" onclick="agregarComp()">Agregar</button></div>
+    <div id="msg3" class="msg"></div>
+    <button onclick="revisarRadar()">Revisar ahora</button>
+    <h2>Videos que se salieron de su promedio (últimos 30 días)</h2>
+    <div id="radarVideos"></div>
+    <h2>Canales vigilados</h2>
+    <div id="radarCanales"></div>
+  </section>
+
+  <section id="s4" class="oculto">
+    <div class="tarjeta">
+      <input id="iTema" placeholder="Tema">
+      <input id="iGancho" placeholder="Gancho (primera frase)">
+      <select id="iFormato"></select>
+      <input id="iPuntaje" type="hidden">
+      <button class="btn" onclick="guardarIdea()">Guardar idea</button>
+      <div id="msg4" class="msg"></div>
+    </div>
+    <h2>Qué formato funciona</h2>
+    <div id="resumen" class="msg">Aparece cuando tengas ideas publicadas con datos.</div>
+    <h2>Banco de ideas</h2>
+    <div id="ideas"></div>
+  </section>
+
+  <section id="s5" class="oculto">
+    <h2>Canales conectados</h2>
+    <div id="listaCanales"></div>
+    <button class="btn" onclick="conectar()">Conectar un canal de YouTube</button>
+    <p class="msg">Google te pedirá elegir la cuenta y el canal. Repite con cada canal (SR. J, Crónicas del Mundo…).</p>
+    <h2>Metas a las 48 h</h2>
+    <div class="metas">
+      <label>% visto mínimo<input id="m1" type="number"></label>
+      <label>Se quedaron (% de vistas)<input id="m2" type="number"></label>
+      <label>Compartidos por 1.000<input id="m3" type="number" step="0.1"></label>
+      <label>Comentarios por 1.000<input id="m4" type="number" step="0.1"></label>
+    </div>
+    <button class="btn" style="margin-top:10px" onclick="guardarMetas()">Guardar metas</button>
+    <div id="msg5" class="msg"></div>
+    <h2>Sesión</h2>
+    <button onclick="salir()">Cerrar sesión</button>
+  </section>
+</main>
+</div>
+
+<script type="module">
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+const SB_URL = "https://spjpgnbnrvpcjoncwvxf.supabase.co";
+const SB_KEY = "sb_publishable_N7FWRDQo1tWaDY9TeY-C8w_0jggsSh2";
+const API = SB_URL + "/functions/v1/api";
+const sb = createClient(SB_URL, SB_KEY);
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+const num = (n) => Number(n || 0).toLocaleString("es");
+let canalActual = null, cargados = {}, ultimo = null, ultimoPanel = null;
+try { canalActual = localStorage.getItem("srj_canal"); } catch {}
+
+async function api(accion, datos = {}) {
+  const { data: { session } } = await sb.auth.getSession();
+  if (!session) { mostrarLogin(); throw new Error("Inicia sesión."); }
+  const r = await fetch(API, {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: "Bearer " + session.access_token },
+    body: JSON.stringify({ accion, channel_id: canalActual, ...datos }),
+  });
+  const j = await r.json().catch(() => ({ error: "Respuesta inválida del servidor." }));
+  if (!r.ok || j.error) throw new Error(j.error || ("Error " + r.status));
+  return j;
+}
+const fallo = (id) => (e) => { $(id).textContent = "Error: " + e.message; };
+
+/* ---------- sesión ---------- */
+function mostrarLogin() { $("login").classList.remove("oculto"); $("app").classList.add("oculto"); }
+window.entrar = async () => {
+  $("msgLogin").textContent = "Entrando…";
+  const { error } = await sb.auth.signInWithPassword({ email: $("email").value.trim(), password: $("clave").value });
+  if (error) { $("msgLogin").textContent = error.message.includes("confirmed") ? "Primero confirma tu correo con el enlace que te llegó." : "No pude entrar: " + error.message; return; }
+  iniciar();
+};
+window.registrar = async () => {
+  $("msgLogin").textContent = "Creando cuenta…";
+  const { data, error } = await sb.auth.signUp({ email: $("email").value.trim(), password: $("clave").value,
+    options: { emailRedirectTo: location.origin + location.pathname } });
+  if (error) { $("msgLogin").textContent = "No pude crear la cuenta: " + error.message; return; }
+  if (data.session) iniciar();
+  else $("msgLogin").textContent = "Te envié un correo de confirmación. Ábrelo, confirma y vuelve aquí a pulsar «Entrar».";
+};
+window.salir = async () => { await sb.auth.signOut(); mostrarLogin(); };
+
+/* ---------- arranque ---------- */
+async function iniciar() {
+  const { data: { session } } = await sb.auth.getSession();
+  if (!session) return mostrarLogin();
+  $("login").classList.add("oculto"); $("app").classList.remove("oculto");
+  const p = new URLSearchParams(location.search);
+  if (p.get("conectado")) avisar("✅ Canal conectado: " + p.get("conectado"));
+  if (p.get("error")) avisar("⚠️ " + p.get("error"));
+  if (p.get("conectado") || p.get("error")) history.replaceState(null, "", location.pathname);
+  try {
+    const e = await api("estado");
+    if (!e.google) avisar("Falta configurar la llave de Google en Supabase. Cuando esté, conecta tu canal en Ajustes.");
+    pintarCanales(e.canales);
+    if (!e.canales.length) { tab(5); $("msg1").textContent = "Conecta tu primer canal en Ajustes."; return; }
+    cargar();
+  } catch (err) { avisar("⚠️ " + err.message); }
+}
+function avisar(t) { $("avisoGlobal").insertAdjacentHTML("beforeend", `<div class="aviso">${esc(t)}</div>`); }
+function pintarCanales(canales) {
+  if (canales.length && !canales.some((c) => c.channel_id === canalActual)) canalActual = canales[0].channel_id;
+  $("canal").innerHTML = canales.length ? canales.map((c) => `<option value="${esc(c.channel_id)}" ${c.channel_id === canalActual ? "selected" : ""}>${esc(c.titulo || c.channel_id)}</option>`).join("") : "<option>Sin canales</option>";
+  $("listaCanales").innerHTML = canales.map((c) => `<div class="tarjeta fila" style="justify-content:space-between">
+    <span>${c.miniatura ? `<img src="${esc(c.miniatura)}" width="28" height="28" style="border-radius:50%;vertical-align:middle;margin-right:8px">` : ""}<b>${esc(c.titulo)}</b>${c.principal ? " · principal" : ""}</span>
+    <span>${c.principal ? "" : `<button class="mini" data-id="${esc(c.channel_id)}" onclick="hacerPrincipal(this.dataset.id)">Principal</button> `}<button class="mini" data-id="${esc(c.channel_id)}" data-t="${esc(c.titulo)}" onclick="quitarCanal(this.dataset.id,this.dataset.t)">Quitar</button></span></div>`).join("") || '<p class="msg">Ningún canal conectado todavía.</p>';
+}
+window.cambiarCanal = () => {
+  canalActual = $("canal").value;
+  try { localStorage.setItem("srj_canal", canalActual); } catch {}
+  cargados = {}; $("res").innerHTML = ""; cargar();
+  const visible = [1,2,3,4,5].find((i) => !$("s" + i).classList.contains("oculto"));
+  if (visible === 3) cargarRadar(); if (visible === 4) cargarIdeas();
+};
+window.tab = (n) => {
+  [1,2,3,4,5].forEach((i) => { $("s" + i).classList.toggle("oculto", i !== n); $("t" + i).classList.toggle("activo", i === n); });
+  if (n === 3 && !cargados.radar) cargarRadar();
+  if (n === 4 && !cargados.ideas) cargarIdeas();
+  if (n === 5) cargarAjustes();
+};
+
+/* ---------- 1. Mi canal ---------- */
+async function cargar() {
+  $("msg1").textContent = "Cargando…";
+  try {
+    const d = await api("panel"); ultimoPanel = d;
+    $("busquedas").innerHTML = d.busquedas.length ? `<div class="tarjeta"><h3>Lo que te buscan (28 días)</h3>` +
+      d.busquedas.map((b) => `<span class="chip" data-t="${esc(b.termino)}" onclick="usarTema(this.dataset.t)">${esc(b.termino)} · ${num(b.vistas)}</span>`).join("") + `</div>` : "";
+    if (!d.filas.length) { $("msg1").textContent = "Aún no hay datos de este canal. Pulsa «Actualizar ahora»."; $("panel").innerHTML = ""; return; }
+    $("msg1").textContent = `${d.filas.length} Shorts · datos del ${d.fecha}. YouTube Analytics tarda 2–3 días en completar cifras.`;
+    $("panel").innerHTML = d.filas.map((f) => `<div class="tarjeta">
+      <h3><a href="https://youtube.com/shorts/${esc(f.video_id)}" target="_blank">${esc(f.titulo)}</a></h3>
+      <div class="fila"><span>Vistas <b>${num(f.vistas)}</b></span>
+      <span>Se quedaron <b>${f.quedaron_pct ?? "—"}${f.quedaron_pct !== null ? "%" : ""}</b></span>
+      <span>% visto <b>${f.pct_visto ?? "—"}</b></span>
+      <span>Compartidos <b>${num(f.compartidos)}</b></span>
+      <span>Comentarios <b>${num(f.comentarios)}</b></span>
+      <span>Edad <b>${f.edad} h</b></span></div>
+      <div class="estado">${esc(f.estado)}</div></div>`).join("");
+  } catch (e) { fallo("msg1")(e); }
+}
+window.actualizar = async () => {
+  $("msg1").textContent = "Actualizando desde YouTube… puede tardar un minuto.";
+  try {
+    const r = await api("actualizar");
+    cargados = {};
+    await cargar();
+    if (r.errores?.length) avisar("Avisos de la actualización: " + r.errores.join(" | "));
+  } catch (e) { fallo("msg1")(e); }
+};
+
+/* ---------- 2. Analizar tema ---------- */
+window.usarTema = (t) => { $("tema").value = t; tab(2); analizar(); };
+window.analizar = async () => {
+  const t = $("tema").value.trim(); if (!t) return;
+  $("msg2").textContent = "Analizando «" + t + "»…"; $("res").innerHTML = "";
+  try {
+    const r = await api("analizar", { tema: t }); ultimo = r;
+    $("msg2").textContent = "Shorts en español de los últimos 90 días sobre «" + r.tema + "».";
+    const b = (nombre, v, max) => `<div class="fila"><span>${nombre}</span><span><b>${v}/${max}</b></span></div><div class="barra"><div style="width:${100 * v / max}%"></div></div>`;
+    $("res").innerHTML = `<div class="tarjeta">
+        <div class="fila" style="align-items:baseline"><span class="puntaje ${r.nivel}">${r.puntaje}</span><span>Demanda <b class="${r.nivel}">${r.nivel}</b></span></div>
+        <p>${esc(r.veredicto)}</p>
+        ${b("La gente lo busca", r.desglose.busqueda, 30)}${b("Los mejores crecen rápido", r.desglose.traccion, 40)}
+        ${b("Hay espacio (no todos se atascan)", r.desglose.hueco, 30)}${b("Ya te encuentran por esto", r.desglose.canal, 10)}
+        <div class="fila"><span>Shorts <b>${r.n}</b></span><span>Bajo 2.000 <b>${r.atascados}</b></span>
+        <span>100 mil+ <b>${r.ganadores}</b></span><span>Mediana <b>${num(r.mediana)}</b></span>
+        <span>Vistas/día top 5 <b>${num(r.vpdTop5)}</b></span></div>
+        <p class="msg">Google Trends (búsqueda de YouTube): <a href="${r.trends.rd}" target="_blank">RD</a> · <a href="${r.trends.mx}" target="_blank">México</a> · <a href="${r.trends.todo}" target="_blank">Todo el mundo</a></p>
+        <button class="btn" onclick="ideaDesdeAnalisis()">Guardar como idea</button></div>` +
+      (r.sugerencias.length ? `<div class="tarjeta"><h3>Lo que escribe la gente</h3>` + r.sugerencias.map((s) => `<span class="chip" data-t="${esc(s)}" onclick="usarTema(this.dataset.t)">${esc(s)}</span>`).join("") + `</div>` : "") +
+      (r.enCanal.length ? `<div class="tarjeta"><h3>Ya te encuentran por</h3>` + r.enCanal.map((s) => `<span class="chip">${esc(s)}</span>`).join("") + `</div>` : "") +
+      `<h2>Los 10 con más vistas</h2>` +
+      r.top.map((v) => `<div class="tarjeta"><h3><a href="https://youtube.com/shorts/${esc(v.id)}" target="_blank">${esc(v.titulo)}</a></h3>
+      <div class="fila"><span>${esc(v.canal)}</span><span>Vistas <b>${num(v.vistas)}</b></span>
+      <span>Hace <b>${v.dias} días</b></span><span>Por día <b>${num(v.vpd)}</b></span></div></div>`).join("");
+  } catch (e) { fallo("msg2")(e); }
+};
+window.ideaDesdeAnalisis = () => {
+  if (!ultimo) return;
+  $("iTema").value = ultimo.tema; $("iPuntaje").value = ultimo.puntaje;
+  tab(4); $("iGancho").focus();
+  $("msg4").textContent = "Puntaje " + ultimo.puntaje + " incluido. Escribe el gancho y guarda.";
+};
+
+/* ---------- 3. Radar ---------- */
+const etiqueta = (m) => m >= 50 ? "50x" : m >= 10 ? "10x" : "5x";
+function pintarRadar(d) {
+  $("msg3").textContent = `${d.competidores.length} de 50 canales en el radar de este canal. Se revisa solo cada mañana.`;
+  $("radarVideos").innerHTML = d.videos.length ? d.videos.map((v) => `<div class="tarjeta">
+    <h3><span class="mult">${etiqueta(Number(v.multiplicador))}</span> · <a href="https://youtube.com/watch?v=${esc(v.video_id)}" target="_blank">${esc(v.titulo)}</a></h3>
+    <div class="fila"><span>${esc(v.canal)}</span><span>Vistas <b>${num(v.vistas)}</b></span>
+    <span>Su mediana <b>${num(v.mediana)}</b></span><span><b>${v.multiplicador}×</b></span><span>Hace <b>${v.dias} días</b></span>
+    <span class="chip" data-t="${esc(v.titulo)}" onclick="usarTema(this.dataset.t)">Analizar tema</span></div></div>`).join("")
+    : '<p class="msg">Nada todavía. Agrega canales y pulsa «Revisar ahora».</p>';
+  $("radarCanales").innerHTML = d.competidores.map((c) => `<div class="tarjeta fila" style="justify-content:space-between">
+    <span><b>${esc(c.nombre)}</b></span><button class="mini" data-id="${esc(c.channel_id)}" onclick="quitarComp(this.dataset.id)">Quitar</button></div>`).join("");
+}
+async function cargarRadar() {
+  cargados.radar = true; $("msg3").textContent = "Cargando…";
+  try { pintarRadar(await api("radar")); } catch (e) { fallo("msg3")(e); }
+}
+window.agregarComp = async () => {
+  const t = $("comp").value.trim(); if (!t) return;
+  $("msg3").textContent = "Buscando canal…";
+  try { const r = await api("competidor_agregar", { texto: t }); $("comp").value = ""; await cargarRadar(); $("msg3").textContent = "Agregado: " + r.nombre + ". Pulsa «Revisar ahora» para buscar sus videos."; }
+  catch (e) { fallo("msg3")(e); }
+};
+window.quitarComp = async (id) => { try { await api("competidor_quitar", { id }); cargarRadar(); } catch (e) { fallo("msg3")(e); } };
+window.revisarRadar = async () => {
+  $("msg3").textContent = "Revisando canales… puede tardar un minuto.";
+  try { const r = await api("radar_revisar"); pintarRadar(r); if (r.errores?.length) avisar("Radar: " + r.errores.join(" | ")); }
+  catch (e) { fallo("msg3")(e); }
+};
+
+/* ---------- 4. Ideas ---------- */
+async function cargarIdeas() {
+  cargados.ideas = true;
+  try {
+    const d = await api("ideas");
+    if (!$("iFormato").options.length) $("iFormato").innerHTML = d.formatos.map((f) => `<option>${esc(f)}</option>`).join("");
+    $("resumen").innerHTML = d.resumen.length ? `<table><tr><th>Formato</th><th>Shorts</th><th>Vistas prom.</th><th>% visto</th></tr>` +
+      d.resumen.map((r) => `<tr><td>${esc(r.formato)}</td><td>${r.n}</td><td>${num(r.vistas)}</td><td>${r.pct ?? "—"}</td></tr>`).join("") + `</table>`
+      : "Aparece cuando tengas ideas publicadas con datos.";
+    $("ideas").innerHTML = d.ideas.length ? d.ideas.map((x) => `<div class="tarjeta">
+      <h3>${esc(x.tema)}</h3>${x.gancho ? `<div class="msg">«${esc(x.gancho)}»</div>` : ""}
+      <div class="fila"><span>${esc(x.formato)}</span>${x.puntaje !== null ? `<span>Puntaje <b>${x.puntaje}</b></span>` : ""}
+      <span><b>${esc(x.estado)}</b></span>${x.vistas !== null ? `<span>Vistas <b>${num(x.vistas)}</b></span><span>% visto <b>${x.pct ?? "—"}</b></span>` : ""}</div>
+      ${x.resultado ? `<div class="estado">${esc(x.resultado)}</div>` : ""}
+      ${x.estado !== "Publicada" ? `<div class="dos" style="margin-top:8px"><input id="l${x.id}" placeholder="Enlace del Short publicado"><button class="mini" onclick="publicar(${x.id})">Publicada</button></div>` : ""}
+      <div style="margin-top:6px"><button class="mini" onclick="borrarIdea(${x.id})">Borrar</button></div>
+      </div>`).join("") : '<p class="msg">Todavía no hay ideas en este canal.</p>';
+  } catch (e) { fallo("msg4")(e); }
+}
+window.guardarIdea = async () => {
+  $("msg4").textContent = "Guardando…";
+  try {
+    await api("idea_agregar", { idea: { tema: $("iTema").value, gancho: $("iGancho").value, formato: $("iFormato").value, puntaje: $("iPuntaje").value } });
+    ["iTema", "iGancho", "iPuntaje"].forEach((i) => $(i).value = "");
+    $("msg4").textContent = "Idea guardada."; cargarIdeas();
+  } catch (e) { fallo("msg4")(e); }
+};
+window.publicar = async (id) => {
+  $("msg4").textContent = "Vinculando con el Short…";
+  try { await api("idea_publicar", { id, enlace: $("l" + id).value }); $("msg4").textContent = "Listo. Los datos aparecen cuando el Short entre en la actualización diaria."; cargarIdeas(); }
+  catch (e) { fallo("msg4")(e); }
+};
+window.borrarIdea = async (id) => { try { await api("idea_borrar", { id }); cargarIdeas(); } catch (e) { fallo("msg4")(e); } };
+
+/* ---------- 5. Ajustes ---------- */
+async function cargarAjustes() {
+  try {
+    const e = await api("estado"); pintarCanales(e.canales);
+    const m = ultimoPanel?.metas || (await api("panel")).metas;
+    $("m1").value = m.pct_visto; $("m2").value = m.se_quedaron_pct; $("m3").value = m.compartidos_1000; $("m4").value = m.comentarios_1000;
+  } catch (err) { fallo("msg5")(err); }
+}
+window.conectar = async () => {
+  $("msg5").textContent = "Abriendo Google…";
+  try { const r = await api("oauth_url"); location.href = r.url; } catch (e) { fallo("msg5")(e); }
+};
+window.hacerPrincipal = async (id) => { const prev = canalActual; canalActual = id; try { await api("canal_principal"); } catch (e) { fallo("msg5")(e); } canalActual = prev; cargarAjustes(); };
+window.quitarCanal = async (id, t) => {
+  if (!confirm("¿Quitar " + t + "? Se borran sus datos guardados en la app.")) return;
+  const prev = canalActual; canalActual = id;
+  try { await api("canal_quitar"); } catch (e) { fallo("msg5")(e); }
+  canalActual = prev === id ? null : prev; cargarAjustes(); cargar();
+};
+window.guardarMetas = async () => {
+  try {
+    await api("metas_guardar", { metas: { pct_visto: $("m1").value, se_quedaron_pct: $("m2").value, compartidos_1000: $("m3").value, comentarios_1000: $("m4").value } });
+    $("msg5").textContent = "Metas guardadas."; ultimoPanel = null; cargar();
+  } catch (e) { fallo("msg5")(e); }
+};
+
+sb.auth.onAuthStateChange((ev) => { if (ev === "SIGNED_OUT") mostrarLogin(); });
+iniciar();
+</script>
+</body>
+</html>
