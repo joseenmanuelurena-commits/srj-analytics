@@ -66,6 +66,12 @@
   #modal .caja { background:#121212; border:1px solid #2a2a2a; border-radius:14px; max-width:720px; width:100%; padding:16px; }
   #modal textarea { width:100%; min-height:110px; background:#0b0b0b; color:var(--texto); border:1px solid #333; border-radius:10px; padding:10px; font-size:14px; }
   .paso { display:flex; gap:10px; margin:8px 0; } .paso b.n { background:var(--oro); color:#000; border-radius:50%; width:22px; height:22px; display:inline-flex; align-items:center; justify-content:center; font-size:12px; flex:none; }
+  .tema { border-left:3px solid var(--oro); }
+  .tema .cab { display:flex; justify-content:space-between; align-items:center; gap:10px; }
+  .tema .pts { font-size:26px; font-weight:700; }
+  .tema h3 { font-size:17px; text-transform:capitalize; }
+  .ej { display:flex; gap:8px; align-items:center; margin:6px 0; font-size:13px; }
+  .ej img { width:72px; border-radius:6px; flex:none; }
 </style>
 </head>
 <body>
@@ -100,6 +106,7 @@
   <section id="s1">
     <button class="btn" onclick="actualizar()">Actualizar ahora</button>
     <div id="msg1" class="msg"></div>
+    <div id="temasHoy"></div>
     <div id="hoy"></div>
     <div id="busquedas"></div>
     <div id="panel"></div>
@@ -289,6 +296,7 @@ async function cargar() {
   $("msg1").textContent = "Cargando…";
   try {
     const d = await api("panel"); ultimoPanel = d;
+    cargarTemas();
     pintarHoy(d.hoy);
     $("busquedas").innerHTML = d.busquedas.length ? `<div class="tarjeta"><h3>Lo que te buscan (28 días)</h3>` +
       d.busquedas.map((b) => `<span class="chip" data-t="${esc(b.termino)}" onclick="usarTema(this.dataset.t)">${esc(b.termino)} · ${num(b.vistas)}</span>`).join("") + `</div>` : "";
@@ -307,6 +315,53 @@ async function cargar() {
       <div class="grafica" id="g_${esc(f.video_id)}"></div></div>`).join("");
   } catch (e) { fallo("msg1")(e); }
 }
+/* ---------- Temas del día ---------- */
+let temasCache = [];
+async function cargarTemas(forzar) {
+  const box = $("temasHoy");
+  box.innerHTML = '<div class="tarjeta"><h3>🎯 Temas del día</h3><p class="msg">' + (forzar ? "Recalculando con los virales y el radar de hoy…" : "Cargando…") + '</p></div>';
+  try {
+    const d = await api("temas", { forzar: !!forzar }); temasCache = d.temas || [];
+    const pie = `<div class="acciones"><button class="mini" onclick="cargarTemas(true)">🔄 Recalcular</button></div>`;
+    if (!temasCache.length) { box.innerHTML = `<div class="tarjeta"><h3>🎯 Temas del día</h3><p class="msg">Todavía no hay suficientes virales o radar para proponer temas (${d.analizados || 0} videos analizados). Ve a 🔥 Virales y pulsa «Buscar», o espera la revisión de mañana.</p>${pie}</div>`; return; }
+    box.innerHTML = `<h2>🎯 Temas del día · ${esc(d.fecha)}</h2><p class="msg">Lo que más está creciendo en tu nicho hoy, según ${d.analizados} videos de virales y radar.</p>` +
+      temasCache.map((t, i) => `<div class="tarjeta tema">
+        <div class="cab"><h3 style="margin:0">${i + 1}. ${esc(t.tema)}</h3><span class="pts ${t.nivel}">${t.puntaje}</span></div>
+        <div class="msg">${esc(t.motivo)}</div>
+        ${t.yaHecho ? '<div class="estado">⚠️ Ya tienes un video con estas palabras: busca un ángulo nuevo.</div>' : ""}
+        <div class="chips"><span class="chip">🪝 ${esc(t.gancho)}</span><span class="chip">🎬 ${esc(t.formato)}</span>${t.duracion ? `<span class="chip">⏱️ ~${t.duracion} s</span>` : ""}${(t.busquedas || []).map((b) => `<span class="chip" data-t="${esc(b)}" onclick="usarTema(this.dataset.t)">🔎 ${esc(b)}</span>`).join("")}</div>
+        <div class="barra"><div style="width:${t.puntaje}%"></div></div>
+        <details><summary class="msg" style="cursor:pointer">Ver los videos de referencia</summary>
+        ${t.ejemplos.map((x) => `<div class="ej"><img loading="lazy" src="https://i.ytimg.com/vi/${esc(x.video_id)}/mqdefault.jpg"><span><a href="https://youtube.com/shorts/${esc(x.video_id)}" target="_blank">${esc(x.titulo)}</a><br><small class="msg">${esc(x.canal)} · ${x.vph ? compacto(x.vph) + "/hora" : x.mult + "× su promedio"}</small></span><button class="mini" data-id="${esc(x.video_id)}" onclick="estudiar(this.dataset.id)">🔬</button></div>`).join("")}
+        </details>
+        <div class="acciones"><button class="mini btn" onclick="guionTema(${i})">✍️ Crear guion con Claude</button><button class="mini" onclick="ideaTema(${i})">+ Ideas</button><button class="mini" data-t="${esc(t.tema)}" onclick="tab(6);buscarPalabra(this.dataset.t)">🔥 Ver virales</button></div>
+      </div>`).join("") + pie;
+  } catch (e) { box.innerHTML = '<div class="tarjeta"><h3>🎯 Temas del día</h3><p class="msg">Error: ' + esc(e.message) + '</p></div>'; }
+}
+window.cargarTemas = cargarTemas;
+window.guionTema = async (i) => {
+  const t = temasCache[i]; if (!t) return;
+  const canal = $("canal").selectedOptions[0]?.textContent || "SR. J";
+  const texto = [
+    `Tema del día para mi canal ${canal}: «${t.tema}».`,
+    `Por qué ahora: ${t.motivo}.`,
+    `Lo que está funcionando: gancho de tipo «${t.gancho}», formato «${t.formato}»${t.duracion ? `, unos ${t.duracion} s` : ""}.`,
+    t.busquedas?.length ? `Lo que la gente escribe en el buscador: ${t.busquedas.join(" · ")}.` : ``,
+    `Videos de referencia que están creciendo (no copiar, solo entender por qué funcionan):`,
+    ...t.ejemplos.map((x) => `- ${x.titulo} (${x.canal}) https://youtube.com/shorts/${x.video_id}`),
+    t.yaHecho ? `Ojo: ya hice un video con estas palabras; necesito un ángulo distinto.` : ``,
+    ``,
+    `Necesito: 1) el ángulo original que mejor encaja con mi canal y por qué, 2) tres ganchos para la primera frase, 3) el guion de 35–45 s listo para mi avatar HeyGen, 4) el texto en pantalla de los primeros 2 segundos, 5) un título de máximo 60 caracteres y 3 hashtags.`,
+    `Fórmula de mi canal: gancho en la primera frase, un giro cada 5–7 s, cierre en seco sin pedir comentarios hablados (la pregunta va escrita en pantalla). Datos reales y verificables.`,
+  ].filter(Boolean).join("\n");
+  try { await navigator.clipboard.writeText(texto); } catch {}
+  window.open("https://claude.ai/new" + (texto.length < 6000 ? "?q=" + encodeURIComponent(texto) : ""), "_blank");
+};
+window.ideaTema = async (i) => {
+  const t = temasCache[i]; if (!t) return;
+  try { await api("idea_agregar", { idea: { tema: t.tema, gancho: `Tema del día · ${t.motivo}`, formato: t.formato, puntaje: t.puntaje } }); cargados.ideas = false; avisar("Guardado en Ideas: " + t.tema); }
+  catch (e) { avisar("⚠️ " + e.message); }
+};
 function pintarHoy(h) {
   if (!h) { $("hoy").innerHTML = ""; return; }
   const m = h.metas || {}, p = h.promedios || {};
@@ -550,7 +605,7 @@ window.estudiar = async (id) => {
       <h2>Crea tu versión</h2>
       <div class="paso"><b class="n">1</b><span>${e.transcripcion ? "✅ Transcripción traída sola (revísala si quieres)." : "Abre el Short, toca <b>⋯ → Mostrar transcripción</b>, copia el texto y pégalo aquí (opcional, pero hace el análisis mucho mejor)."}</span></div>
       <textarea id="trans" placeholder="Transcripción del video (opcional)">${esc(e.transcripcion || "")}</textarea>
-      <div class="acciones"><button class="mini" onclick="analizarGuionPegado()">🧩 Analizar guion</button></div>
+      <div class="acciones">${e.transcripcion ? "" : `<button class="mini btn" onclick="traerConExtension('${esc(e.video_id)}')">🧲 Traer con la extensión</button>`}<button class="mini" onclick="analizarGuionPegado()">🧩 Analizar guion</button></div>
       <div class="paso"><b class="n">2</b><span>Elige cómo adaptarlo:</span></div>
       <div class="chips" id="modo"><button class="mini activo" data-m="adaptar" onclick="elegirModo(this)">Misma dinámica, tema adaptado a ${esc(canal)}</button><button class="mini" data-m="nueva" onclick="elegirModo(this)">Historia nueva con la misma estructura</button></div>
       <div class="paso"><b class="n">3</b><span>Pídeselo a Claude con todo el desglose:</span></div>
@@ -574,6 +629,25 @@ function pintarGuion(g) {
     ${g.claves.length ? `<div class="msg" style="margin-top:8px">Palabras que repite el guion:</div><div class="chips">${g.claves.map((k) => `<span class="chip">${esc(k)}</span>`).join("")}</div>` : ""}
     <div class="msg">Última frase: «${esc(g.ultimaFrase)}»</div></div>`;
 }
+let esperaTrans = null;
+window.traerConExtension = async (id) => {
+  clearInterval(esperaTrans);
+  window.open("https://www.youtube.com/shorts/" + id, "_blank");
+  $("msgE").textContent = "Abrí el video en YouTube. Confirma la transcripción en la ventanita de la extensión y vuelve aquí: aparecerá sola.";
+  let n = 0;
+  esperaTrans = setInterval(async () => {
+    if (++n > 60 || $("modal").classList.contains("oculto")) { clearInterval(esperaTrans); return; }
+    try {
+      const r = await api("transcripcion", { video_id: id });
+      if (r.transcripcion?.texto) {
+        clearInterval(esperaTrans);
+        $("trans").value = r.transcripcion.texto;
+        await analizarGuionPegado();
+        $("msgE").textContent = "✅ Transcripción recibida de la extensión y analizada.";
+      }
+    } catch {}
+  }, 4000);
+};
 window.analizarGuionPegado = async () => {
   const t = $("trans").value.trim(); if (!t) { $("msgE").textContent = "Pega primero la transcripción."; return; }
   try { const r = await api("analizar_guion", { texto: t, duracion: estudioActual?.duracion }); estudioActual.guion = r.guion; $("guionBox").innerHTML = pintarGuion(r.guion); $("msgE").textContent = "Guion analizado. Ya va incluido en el pedido a Claude."; }
