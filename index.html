@@ -339,6 +339,7 @@ async function cargarTemas(forzar) {
   } catch (e) { box.innerHTML = '<div class="tarjeta"><h3>🎯 Temas del día</h3><p class="msg">Error: ' + esc(e.message) + '</p></div>'; }
 }
 window.cargarTemas = cargarTemas;
+const REGLA_GANCHO = "REGLA DE RETENCIÓN (obligatoria en todo guion, sin importar el tema): 1) primer segundo = imagen fuerte + promesa clara, sin saludo ni introducción; 2) abre una pregunta o curiosidad que solo se resuelve al final; 3) cero tiempo muerto: cada frase empuja a la siguiente, lo que no suma se corta; 4) re-gancho cada 3–5 s (giro, dato o cambio visual); 5) el final cumple la promesa del inicio, sin engaño; 6) la última frase conecta con la primera para que el Short se repita (bucle). Marca en el guion dónde va cada re-gancho y el cambio visual.";
 window.guionTema = async (i) => {
   const t = temasCache[i]; if (!t) return;
   const canal = $("canal").selectedOptions[0]?.textContent || "SR. J";
@@ -352,7 +353,8 @@ window.guionTema = async (i) => {
     t.yaHecho ? `Ojo: ya hice un video con estas palabras; necesito un ángulo distinto.` : ``,
     ``,
     `Necesito: 1) el ángulo original que mejor encaja con mi canal y por qué, 2) tres ganchos para la primera frase, 3) el guion de 35–45 s listo para mi avatar HeyGen, 4) el texto en pantalla de los primeros 2 segundos, 5) un título de máximo 60 caracteres y 3 hashtags.`,
-    `Fórmula de mi canal: gancho en la primera frase, un giro cada 5–7 s, cierre en seco sin pedir comentarios hablados (la pregunta va escrita en pantalla). Datos reales y verificables.`,
+    REGLA_GANCHO,
+    `Cierre en seco sin pedir comentarios hablados (la pregunta va escrita en pantalla). Datos reales y verificables.`,
   ].filter(Boolean).join("\n");
   try { await navigator.clipboard.writeText(texto); } catch {}
   window.open("https://claude.ai/new" + (texto.length < 6000 ? "?q=" + encodeURIComponent(texto) : ""), "_blank");
@@ -505,7 +507,7 @@ window.pedirGuion = async (id) => {
   const x = ideasCache.find((i) => i.id === id); if (!x) return;
   const canal = $("canal").selectedOptions[0]?.textContent || "SR. J";
   const ref = (x.gancho || "").match(/youtube\.com\/watch\?v=[\w-]{11}/);
-  const texto = `Escríbeme un guion ORIGINAL de Short (35–45 s) para el canal ${canal}, con mi estilo y la fórmula nueva (gancho en la primera frase, cierre en seco, sin pedir comentarios hablados).\nTema: ${x.tema}\nFormato: ${x.formato}${x.puntaje !== null ? `\nPuntaje de demanda en mi app: ${x.puntaje}/100` : ""}${ref ? `\nReferencia que rindió mucho (no copiar, solo el ángulo): https://${ref[0]}` : ""}\nDame 3 ganchos para elegir y el guion completo listo para HeyGen.`;
+  const texto = `Escríbeme un guion ORIGINAL de Short (35–45 s) para el canal ${canal}, con mi estilo y la fórmula nueva (gancho en la primera frase, cierre en seco, sin pedir comentarios hablados).\nTema: ${x.tema}\nFormato: ${x.formato}${x.puntaje !== null ? `\nPuntaje de demanda en mi app: ${x.puntaje}/100` : ""}${ref ? `\nReferencia que rindió mucho (no copiar, solo el ángulo): https://${ref[0]}` : ""}\nDame 3 ganchos para elegir y el guion completo listo para HeyGen.\n${REGLA_GANCHO}`;
   try { await navigator.clipboard.writeText(texto); $("msg4").textContent = "Pedido copiado. Pégalo en Claude (en el proyecto CANAL DE SR.J)."; }
   catch { $("msg4").textContent = "No pude copiar; se abre Claude con el pedido."; }
   window.open("https://claude.ai/new?q=" + encodeURIComponent(texto), "_blank");
@@ -681,7 +683,8 @@ window.crearVersion = async (soloCopiar) => {
       ? `2. Un Short ORIGINAL para ${canal} con la MISMA dinámica pero con un tema o dato propio de mi nicho (verificable y real).`
       : `2. Una HISTORIA NUEVA (real y verificable) que siga la misma estructura y el mismo tipo de gancho, para ${canal}.`,
     `3. Tres opciones de gancho para la primera frase, el guion completo de 35–45 s listo para mi avatar HeyGen, el texto en pantalla de los primeros 2 segundos, un título (máx. 60 caracteres) y 3 hashtags.`,
-    `Fórmula de mi canal: gancho en la primera frase, un giro cada 5–7 s, cierre en seco sin pedir comentarios hablados (la pregunta va escrita en pantalla).`,
+    REGLA_GANCHO,
+    `Cierre en seco sin pedir comentarios hablados (la pregunta va escrita en pantalla).`,
   ].filter((l) => l !== null).join("\n");
   let copiado = false;
   try { await navigator.clipboard.writeText(texto); copiado = true; } catch {}
