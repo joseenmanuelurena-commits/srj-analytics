@@ -44,6 +44,12 @@
   .metas { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
   .metas input { margin:0; }
   #login { max-width:380px; margin:40px auto; padding:0 16px; }
+  .kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); gap:8px; margin-top:8px; }
+  .kpi { background:#0f0f0f; border:1px solid #222; border-radius:10px; padding:10px; }
+  .kpi small { color:var(--gris); font-size:12px; display:block; }
+  .kpi b { font-size:20px; } .ok { color:var(--verde); } .mal { color:var(--rojo); }
+  .grafica { margin-top:10px; } .grafica svg { width:100%; height:90px; display:block; }
+  .acciones { display:flex; gap:6px; flex-wrap:wrap; margin-top:8px; }
 </style>
 </head>
 <body>
@@ -76,6 +82,7 @@
   <section id="s1">
     <button class="btn" onclick="actualizar()">Actualizar ahora</button>
     <div id="msg1" class="msg"></div>
+    <div id="hoy"></div>
     <div id="busquedas"></div>
     <div id="panel"></div>
   </section>
@@ -109,6 +116,7 @@
     <h2>Qué formato funciona</h2>
     <div id="resumen" class="msg">Aparece cuando tengas ideas publicadas con datos.</div>
     <h2>Banco de ideas</h2>
+    <button onclick="analizarIdeas()">Dar puntaje a ideas pendientes</button>
     <div id="ideas"></div>
   </section>
 
@@ -221,6 +229,7 @@ async function cargar() {
   $("msg1").textContent = "Cargando…";
   try {
     const d = await api("panel"); ultimoPanel = d;
+    pintarHoy(d.hoy);
     $("busquedas").innerHTML = d.busquedas.length ? `<div class="tarjeta"><h3>Lo que te buscan (28 días)</h3>` +
       d.busquedas.map((b) => `<span class="chip" data-t="${esc(b.termino)}" onclick="usarTema(this.dataset.t)">${esc(b.termino)} · ${num(b.vistas)}</span>`).join("") + `</div>` : "";
     if (!d.filas.length) { $("msg1").textContent = "Aún no hay datos de este canal. Pulsa «Actualizar ahora»."; $("panel").innerHTML = ""; return; }
@@ -233,9 +242,39 @@ async function cargar() {
       <span>Compartidos <b>${num(f.compartidos)}</b></span>
       <span>Comentarios <b>${num(f.comentarios)}</b></span>
       <span>Edad <b>${f.edad} h</b></span></div>
-      <div class="estado">${esc(f.estado)}</div></div>`).join("");
+      <div class="estado">${esc(f.estado)}</div>
+      <div class="acciones"><button class="mini" data-id="${esc(f.video_id)}" onclick="verGrafica(this.dataset.id, this)">Ver evolución</button></div>
+      <div class="grafica" id="g_${esc(f.video_id)}"></div></div>`).join("");
   } catch (e) { fallo("msg1")(e); }
 }
+function pintarHoy(h) {
+  if (!h) { $("hoy").innerHTML = ""; return; }
+  const m = h.metas || {}, p = h.promedios || {};
+  const kpi = (nombre, v, meta, suf = "") => {
+    const cls = v === null || meta === undefined ? "" : (Number(v) >= Number(meta) ? "ok" : "mal");
+    return `<div class="kpi"><small>${nombre}</small><b class="${cls}">${v ?? "—"}${v !== null ? suf : ""}</b>${meta !== undefined ? `<small>meta ${meta}${suf}</small>` : ""}</div>`;
+  };
+  $("hoy").innerHTML = `<div class="tarjeta"><h3>Resumen de hoy</h3>
+    <div class="msg">Promedio de tus últimos ${p.n || 0} Shorts con 48 h o más</div>
+    <div class="kpis">${kpi("Vistas", p.vistas)}${kpi("% visto", p.pct_visto, m.pct_visto, "%")}${kpi("Se quedaron", p.quedaron_pct, m.se_quedaron_pct, "%")}${kpi("Compartidos/1.000", p.comp1000, m.compartidos_1000)}${kpi("Comentarios/1.000", p.com1000, m.comentarios_1000)}</div>
+    ${h.recientes?.length ? `<h2>Tus Shorts de las últimas 72 h</h2>` + h.recientes.map((r) => `<div class="fila"><span>${esc(r.titulo)}</span><span>Vistas <b>${num(r.vistas)}</b></span><span>${r.edad} h</span><span>${esc(r.estado)}</span></div>`).join("") : ""}
+    ${h.radar?.length ? `<h2>Lo más fuerte del radar</h2>` + h.radar.map((v) => `<div class="fila"><span class="mult">${v.multiplicador}×</span><a href="https://youtube.com/shorts/${esc(v.video_id)}" target="_blank">${esc(v.titulo)}</a><span>${esc(v.canal)}</span></div>`).join("") : ""}
+  </div>`;
+}
+window.verGrafica = async (id, btn) => {
+  const box = $("g_" + id);
+  if (box.innerHTML) { box.innerHTML = ""; btn.textContent = "Ver evolución"; return; }
+  box.innerHTML = '<div class="msg">Cargando…</div>';
+  try {
+    const { serie } = await api("serie", { video_id: id });
+    if (serie.length < 2) { box.innerHTML = '<div class="msg">Aún hay un solo día de datos. La gráfica aparece desde mañana, cuando la revisión diaria guarde otro punto.</div>'; return; }
+    const W = 600, H = 90, max = Math.max(...serie.map((s) => Number(s.vistas) || 0), 1);
+    const pts = serie.map((s, i) => `${(i * W / (serie.length - 1)).toFixed(1)},${(H - 6 - (Number(s.vistas) || 0) * (H - 16) / max).toFixed(1)}`).join(" ");
+    box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><polyline points="${pts}" fill="none" stroke="#d4af37" stroke-width="2.5" vector-effect="non-scaling-stroke"/></svg>
+      <div class="fila"><span>${esc(serie[0].fecha)}: <b>${num(serie[0].vistas)}</b></span><span>${esc(serie[serie.length - 1].fecha)}: <b>${num(serie[serie.length - 1].vistas)}</b></span><span>% visto hoy <b>${serie[serie.length - 1].pct_visto ?? "—"}</b></span></div>`;
+    btn.textContent = "Ocultar";
+  } catch (e) { box.innerHTML = '<div class="msg">Error: ' + esc(e.message) + '</div>'; }
+};
 window.actualizar = async () => {
   $("msg1").textContent = "Actualizando desde YouTube… puede tardar un minuto.";
   try {
@@ -291,7 +330,7 @@ function pintarRadar(d) {
     <span class="chip" data-t="${esc(v.titulo)}" onclick="usarTema(this.dataset.t)">Analizar tema</span></div></div>`).join("")
     : '<p class="msg">Nada todavía. Agrega canales y pulsa «Revisar ahora».</p>';
   $("radarCanales").innerHTML = d.competidores.map((c) => `<div class="tarjeta fila" style="justify-content:space-between">
-    <span><b>${esc(c.nombre)}</b></span><button class="mini" data-id="${esc(c.channel_id)}" onclick="quitarComp(this.dataset.id)">Quitar</button></div>`).join("");
+    <span><b>${esc(c.nombre)}</b></span><button class="mini" data-id="${esc(c.channel_id)}" onclick="quitarComp(this.dataset.id)">Quitar (no vuelve)</button></div>`).join("");
 }
 async function cargarRadar() {
   cargados.radar = true; $("msg3").textContent = "Cargando…";
@@ -306,7 +345,7 @@ window.agregarComp = async () => {
 window.quitarComp = async (id) => { try { await api("competidor_quitar", { id }); cargarRadar(); } catch (e) { fallo("msg3")(e); } };
 window.revisarRadar = async () => {
   $("msg3").textContent = "Revisando canales… puede tardar un minuto.";
-  try { const r = await api("radar_revisar"); pintarRadar(r); if (r.errores?.length) avisar("Radar: " + r.errores.join(" | ")); }
+  try { const r = await api("radar_revisar"); pintarRadar(r); $("msg3").textContent += ` · ${r.agregados || 0} canales nuevos · ${r.ideas || 0} ideas nuevas`; if (r.errores?.length) avisar("Radar: " + r.errores.join(" | ")); }
   catch (e) { fallo("msg3")(e); }
 };
 
@@ -315,17 +354,18 @@ async function cargarIdeas() {
   cargados.ideas = true;
   try {
     const d = await api("ideas");
-    if (!$("iFormato").options.length) $("iFormato").innerHTML = d.formatos.map((f) => `<option>${esc(f)}</option>`).join("");
+    if (!$("iFormato").options.length) $("iFormato").innerHTML = '<option value="">Formato automático</option>' + d.formatos.map((f) => `<option>${esc(f)}</option>`).join("");
     $("resumen").innerHTML = d.resumen.length ? `<table><tr><th>Formato</th><th>Shorts</th><th>Vistas prom.</th><th>% visto</th></tr>` +
       d.resumen.map((r) => `<tr><td>${esc(r.formato)}</td><td>${r.n}</td><td>${num(r.vistas)}</td><td>${r.pct ?? "—"}</td></tr>`).join("") + `</table>`
       : "Aparece cuando tengas ideas publicadas con datos.";
+    ideasCache = d.ideas;
     $("ideas").innerHTML = d.ideas.length ? d.ideas.map((x) => `<div class="tarjeta">
       <h3>${esc(x.tema)}</h3>${x.gancho ? `<div class="msg">«${esc(x.gancho)}»</div>` : ""}
       <div class="fila"><span>${esc(x.formato)}</span>${x.puntaje !== null ? `<span>Puntaje <b>${x.puntaje}</b></span>` : ""}
       <span><b>${esc(x.estado)}</b></span>${x.vistas !== null ? `<span>Vistas <b>${num(x.vistas)}</b></span><span>% visto <b>${x.pct ?? "—"}</b></span>` : ""}</div>
       ${x.resultado ? `<div class="estado">${esc(x.resultado)}</div>` : ""}
       ${x.estado !== "Publicada" ? `<div class="dos" style="margin-top:8px"><input id="l${x.id}" placeholder="Enlace del Short publicado"><button class="mini" onclick="publicar(${x.id})">Publicada</button></div>` : ""}
-      <div style="margin-top:6px"><button class="mini" onclick="borrarIdea(${x.id})">Borrar</button></div>
+      <div class="acciones"><button class="mini" onclick="pedirGuion(${x.id})">Pedir guion a Claude</button><button class="mini" onclick="borrarIdea(${x.id})">Borrar</button></div>
       </div>`).join("") : '<p class="msg">Todavía no hay ideas en este canal.</p>';
   } catch (e) { fallo("msg4")(e); }
 }
@@ -340,6 +380,21 @@ window.guardarIdea = async () => {
 window.publicar = async (id) => {
   $("msg4").textContent = "Vinculando con el Short…";
   try { await api("idea_publicar", { id, enlace: $("l" + id).value }); $("msg4").textContent = "Listo. Los datos aparecen cuando el Short entre en la actualización diaria."; cargarIdeas(); }
+  catch (e) { fallo("msg4")(e); }
+};
+let ideasCache = [];
+window.pedirGuion = async (id) => {
+  const x = ideasCache.find((i) => i.id === id); if (!x) return;
+  const canal = $("canal").selectedOptions[0]?.textContent || "SR. J";
+  const ref = (x.gancho || "").match(/youtube\.com\/watch\?v=[\w-]{11}/);
+  const texto = `Escríbeme un guion ORIGINAL de Short (35–45 s) para el canal ${canal}, con mi estilo y la fórmula nueva (gancho en la primera frase, cierre en seco, sin pedir comentarios hablados).\nTema: ${x.tema}\nFormato: ${x.formato}${x.puntaje !== null ? `\nPuntaje de demanda en mi app: ${x.puntaje}/100` : ""}${ref ? `\nReferencia que rindió mucho (no copiar, solo el ángulo): https://${ref[0]}` : ""}\nDame 3 ganchos para elegir y el guion completo listo para HeyGen.`;
+  try { await navigator.clipboard.writeText(texto); $("msg4").textContent = "Pedido copiado. Pégalo en Claude (en el proyecto CANAL DE SR.J)."; }
+  catch { $("msg4").textContent = "No pude copiar; se abre Claude con el pedido."; }
+  window.open("https://claude.ai/new?q=" + encodeURIComponent(texto), "_blank");
+};
+window.analizarIdeas = async () => {
+  $("msg4").textContent = "Analizando hasta 5 ideas… puede tardar un minuto.";
+  try { const r = await api("ideas_analizar"); $("msg4").textContent = r.analizadas + " ideas con puntaje nuevo."; cargarIdeas(); }
   catch (e) { fallo("msg4")(e); }
 };
 window.borrarIdea = async (id) => { try { await api("idea_borrar", { id }); cargarIdeas(); } catch (e) { fallo("msg4")(e); } };
