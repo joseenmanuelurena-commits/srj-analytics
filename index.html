@@ -78,7 +78,8 @@
 <!-- ===== Inicio de sesión ===== -->
 <section id="login" class="oculto">
   <h1 style="color:var(--oro)">SR. J Analytics</h1>
-  <p class="msg">Entra con tu correo. La primera cuenta que se registra queda como dueña de la app.</p>
+  <button class="btn" style="width:100%;background:#fff;color:#222" onclick="entrarGoogle()"><b style="color:#4285f4">G</b>&nbsp; Entrar con Google</button>
+  <p class="msg">o con tu correo y contraseña:</p>
   <input id="email" type="email" placeholder="Correo" autocomplete="email">
   <input id="clave" type="password" placeholder="Contraseña (mínimo 8)" autocomplete="current-password">
   <div class="dos"><button class="btn" onclick="entrar()">Entrar</button><button onclick="registrar()">Crear cuenta</button></div>
@@ -239,6 +240,11 @@ window.entrar = async () => {
   const { error } = await sb.auth.signInWithPassword({ email: $("email").value.trim(), password: $("clave").value });
   if (error) { $("msgLogin").textContent = error.message.includes("confirmed") ? "Primero confirma tu correo con el enlace que te llegó." : "No pude entrar: " + error.message; return; }
   iniciar();
+};
+window.entrarGoogle = async () => {
+  $("msgLogin").textContent = "Abriendo Google…";
+  const { error } = await sb.auth.signInWithOAuth({ provider: "google", options: { redirectTo: location.origin + location.pathname, queryParams: { prompt: "select_account" } } });
+  if (error) $("msgLogin").textContent = "No pude abrir Google: " + error.message;
 };
 window.registrar = async () => {
   $("msgLogin").textContent = "Creando cuenta…";
