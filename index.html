@@ -189,6 +189,8 @@
     <h2>Nicho de este canal</h2>
     <p class="msg">Palabras separadas por coma que la app usa para buscar virales y competidores (ej.: historia, curiosidades históricas, roma). Si lo dejas vacío, la app las saca de los hashtags de tus Shorts.</p>
     <div class="dos"><input id="nicho" placeholder="historia, curiosidades, roma"><button class="btn" onclick="guardarNicho()">Guardar</button></div>
+    <p class="msg">Palabras que NO son de tu tema (separadas por coma). Los virales y temas que las tengan no aparecen (ej.: kpop, futbol, excel).</p>
+    <div class="dos"><input id="excluir" placeholder="kpop, futbol, excel"><button onclick="guardarNicho()">Guardar</button></div>
     <h2>Metas a las 48 h</h2>
     <div class="metas">
       <label>% visto mínimo<input id="m1" type="number"></label>
@@ -317,7 +319,7 @@ async function cargar() {
       <span>Comentarios <b>${num(f.comentarios)}</b></span>
       <span>Edad <b>${f.edad} h</b></span></div>
       <div class="estado">${esc(f.estado)}</div>
-      <div class="acciones"><button class="mini" data-id="${esc(f.video_id)}" onclick="verGrafica(this.dataset.id, this)">Ver evolución</button></div>
+      <div class="acciones"><button class="mini" data-id="${esc(f.video_id)}" onclick="verGrafica(this.dataset.id, this)">📈 Evolución y retención</button></div>
       <div class="grafica" id="g_${esc(f.video_id)}"></div></div>`).join("");
   } catch (e) { fallo("msg1")(e); }
 }
@@ -367,7 +369,7 @@ window.guionTema = async (i) => {
 };
 window.ideaTema = async (i) => {
   const t = temasCache[i]; if (!t) return;
-  try { await api("idea_agregar", { idea: { tema: t.tema, gancho: `Tema del día · ${t.motivo}`, formato: t.formato, puntaje: t.puntaje } }); cargados.ideas = false; avisar("Guardado en Ideas: " + t.tema); }
+  try { await api("idea_agregar", { idea: { tema: t.tema, gancho: `Tema del día · ${t.motivo}`, formato: t.formato, puntaje: t.puntaje, origen: "tema" } }); cargados.ideas = false; avisar("Guardado en Ideas: " + t.tema); }
   catch (e) { avisar("⚠️ " + e.message); }
 };
 function pintarHoy(h) {
@@ -380,24 +382,55 @@ function pintarHoy(h) {
   $("hoy").innerHTML = `<div class="tarjeta"><h3>Resumen de hoy</h3>
     <div class="msg">Promedio de tus últimos ${p.n || 0} Shorts con 48 h o más</div>
     <div class="kpis">${kpi("Vistas", p.vistas)}${kpi("% visto", p.pct_visto, m.pct_visto, "%")}${kpi("Se quedaron", p.quedaron_pct, m.se_quedaron_pct, "%")}${kpi("Compartidos/1.000", p.comp1000, m.compartidos_1000)}${kpi("Comentarios/1.000", p.com1000, m.comentarios_1000)}</div>
+    ${pintarComparacion(h.comparacion)}
     ${h.recientes?.length ? `<h2>Tus Shorts de las últimas 72 h</h2>` + h.recientes.map((r) => `<div class="fila"><span>${esc(r.titulo)}</span><span>Vistas <b>${num(r.vistas)}</b></span><span>${r.edad} h</span><span>${esc(r.estado)}</span></div>`).join("") : ""}
     ${h.radar?.length ? `<h2>Lo más fuerte del radar</h2>` + h.radar.map((v) => `<div class="fila"><span class="mult">${v.multiplicador}×</span><a href="https://youtube.com/shorts/${esc(v.video_id)}" target="_blank">${esc(v.titulo)}</a><span>${esc(v.canal)}</span><span class="chip" data-id="${esc(v.video_id)}" onclick="estudiar(this.dataset.id)">🔬 Estudiar</span></div>`).join("") : ""}
   </div>`;
 }
+function pintarComparacion(c) {
+  if (!c) return "";
+  if (!c.app.n) return `<h2>🧪 Prueba: ¿funcionan los temas de la app?</h2><div class="msg">Aún no hay Shorts hechos con temas de la app con 48 h o más. Cuando publiques uno (desde «Temas del día», Ideas o Virales), aquí verás si rinde más que el resto.</div>`;
+  const mejor = c.resto.mediana ? Math.round(100 * (c.app.mediana / c.resto.mediana - 1)) : null;
+  return `<h2>🧪 Prueba: ¿funcionan los temas de la app?</h2>
+    <div class="kpis"><div class="kpi"><small>Con temas de la app (${c.app.n})</small><b class="${mejor !== null && mejor >= 0 ? "ok" : "mal"}">${num(c.app.mediana)}</b><small>vistas (mediana) · ${c.app.pct_visto ?? "—"}% visto</small></div>
+    <div class="kpi"><small>Tus otros Shorts (${c.resto.n})</small><b>${num(c.resto.mediana)}</b><small>vistas (mediana) · ${c.resto.pct_visto ?? "—"}% visto</small></div></div>
+    <div class="msg">${mejor === null ? "" : mejor >= 0 ? `Los temas de la app rinden <b>${mejor}% más</b>.` : `Los temas de la app rinden <b>${-mejor}% menos</b>.`} ${c.app.n < 5 ? "Con menos de 5 Shorts aún es pronto para sacar conclusiones." : ""}</div>`;
+}
 window.verGrafica = async (id, btn) => {
   const box = $("g_" + id);
-  if (box.innerHTML) { box.innerHTML = ""; btn.textContent = "Ver evolución"; return; }
+  if (box.innerHTML) { box.innerHTML = ""; btn.textContent = "📈 Evolución y retención"; return; }
   box.innerHTML = '<div class="msg">Cargando…</div>';
   try {
     const { serie } = await api("serie", { video_id: id });
-    if (serie.length < 2) { box.innerHTML = '<div class="msg">Aún hay un solo día de datos. La gráfica aparece desde mañana, cuando la revisión diaria guarde otro punto.</div>'; return; }
+    if (serie.length < 2) { box.innerHTML = `<div class="msg">Aún hay un solo día de datos. La gráfica de vistas aparece desde mañana.</div><div id="r_${esc(id)}"></div>`; btn.textContent = "Ocultar"; pintarRetencion(id); return; }
     const W = 600, H = 90, max = Math.max(...serie.map((s) => Number(s.vistas) || 0), 1);
     const pts = serie.map((s, i) => `${(i * W / (serie.length - 1)).toFixed(1)},${(H - 6 - (Number(s.vistas) || 0) * (H - 16) / max).toFixed(1)}`).join(" ");
     box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><polyline points="${pts}" fill="none" stroke="#d4af37" stroke-width="2.5" vector-effect="non-scaling-stroke"/></svg>
-      <div class="fila"><span>${esc(serie[0].fecha)}: <b>${num(serie[0].vistas)}</b></span><span>${esc(serie[serie.length - 1].fecha)}: <b>${num(serie[serie.length - 1].vistas)}</b></span><span>% visto hoy <b>${serie[serie.length - 1].pct_visto ?? "—"}</b></span></div>`;
+      <div class="fila"><span>${esc(serie[0].fecha)}: <b>${num(serie[0].vistas)}</b></span><span>${esc(serie[serie.length - 1].fecha)}: <b>${num(serie[serie.length - 1].vistas)}</b></span><span>% visto hoy <b>${serie[serie.length - 1].pct_visto ?? "—"}</b></span></div><div id="r_${esc(id)}"></div>`;
     btn.textContent = "Ocultar";
+    pintarRetencion(id);
   } catch (e) { box.innerHTML = '<div class="msg">Error: ' + esc(e.message) + '</div>'; }
 };
+async function pintarRetencion(id) {
+  const box = $("r_" + id); if (!box) return;
+  box.innerHTML = '<div class="msg">Cargando la curva de retención…</div>';
+  try {
+    const r = await api("retencion", { video_id: id });
+    if (!r.puntos.length) { box.innerHTML = `<div class="msg">${esc(r.nota)}</div>`; return; }
+    const W = 600, H = 110, max = Math.max(1.1, ...r.puntos.map((p) => p.ratio));
+    const x = (t) => (t * W / Math.max(1, r.duracion)).toFixed(1), y = (v) => (H - 8 - v * (H - 16) / max).toFixed(1);
+    const pts = r.puntos.map((p) => `${x(p.t)},${y(p.ratio)}`).join(" ");
+    box.innerHTML = `<h3 style="margin-top:12px">📉 Retención segundo a segundo</h3>
+      <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" style="background:#111;border-radius:8px">
+        <line x1="0" x2="${W}" y1="${y(1)}" y2="${y(1)}" stroke="#444" stroke-dasharray="4 4"/>
+        <line x1="${x(3)}" x2="${x(3)}" y1="0" y2="${H}" stroke="#555"/>
+        ${r.caida.pct >= 8 ? `<line x1="${x(r.caida.t)}" x2="${x(r.caida.t)}" y1="0" y2="${H}" stroke="#e5534b" stroke-dasharray="3 3"/>` : ""}
+        <polyline points="${pts}" fill="none" stroke="#d4af37" stroke-width="2.5" vector-effect="non-scaling-stroke"/></svg>
+      <div class="fila"><span>A los 3 s: <b>${r.s3 > 100 ? "100%+" : r.s3 + "%"}</b></span><span>Al final: <b>${r.fin}%</b></span><span>Duración: <b>${r.duracion} s</b></span></div>
+      <ul class="msg" style="margin:6px 0 0 18px">${r.consejos.map((c) => `<li>${esc(c)}</li>`).join("")}</ul>
+      <div class="msg">Línea punteada gris = 100%. Línea gris = segundo 3. Roja = la mayor caída.</div>`;
+  } catch (e) { box.innerHTML = '<div class="msg">Retención: ' + esc(e.message) + '</div>'; }
+}
 window.actualizar = async () => {
   $("msg1").textContent = "Actualizando desde YouTube… puede tardar un minuto.";
   try {
@@ -576,7 +609,7 @@ window.verPatrones = async () => {
 };
 window.buscarPalabra = (t) => { $("vq").value = t; $("patrones").innerHTML = ""; buscarVirales(); };
 window.guardarViral = async (t, id) => {
-  try { await api("idea_agregar", { idea: { tema: t, gancho: "Viral: youtube.com/watch?v=" + id, formato: "" } }); $("msg6").textContent = "Guardada en Ideas."; cargados.ideas = false; }
+  try { await api("idea_agregar", { idea: { tema: t, gancho: "Viral: youtube.com/watch?v=" + id, formato: "", origen: "viral" } }); $("msg6").textContent = "Guardada en Ideas."; cargados.ideas = false; }
   catch (e) { fallo("msg6")(e); }
 };
 
@@ -734,7 +767,7 @@ window.programar = async () => {
       ? `⚠️ YouTube lo dejó privado aunque pediste «${esc(r.pedida)}»: Google exige la auditoría de la app para publicar. <a href="https://youtube.com/shorts/${esc(r.video_id)}" target="_blank">Ver</a>`
       : r.publishAt
       ? `✅ Listo: subido como privado y programado para ${new Date(r.publishAt).toLocaleString("es-DO")}. <a href="https://youtube.com/shorts/${esc(r.video_id)}" target="_blank">Ver</a>`
-      : `✅ Subido con privacidad «${esc(r.privacidad)}». <a href="https://youtube.com/shorts/${esc(r.video_id)}" target="_blank">Ver</a>${r.privacidad !== "public" ? " · Si debía ser público y quedó privado, YouTube está aplicando la restricción de apps no verificadas." : ""}`;
+      : `✅ Subido con privacidad «${esc(r.privacidad)}». <a href="https://youtube.com/shorts/${esc(r.video_id)}" target="_blank">Ver</a>`;
     ["pArchivo", "pTitulo", "pDesc", "pHora", "pPriv"].forEach((i) => $(i).value = "");
     cargarProgramados();
   } catch (e) { fallo("msg7")(e); cargarProgramados(); }
@@ -743,13 +776,14 @@ window.programar = async () => {
 
 /* ---------- 5. Ajustes ---------- */
 window.guardarNicho = async () => {
-  try { await api("nicho_guardar", { nicho: $("nicho").value }); $("msg5").textContent = "Nicho guardado. Ve a 🔥 Virales y pulsa «Buscar»."; cargados.virales = false; }
+  try { await api("nicho_guardar", { nicho: $("nicho").value, excluir: $("excluir").value }); $("msg5").textContent = "Guardado. Ve a 🔥 Virales y pulsa «Buscar»."; cargados.virales = false; }
   catch (e) { fallo("msg5")(e); }
 };
 async function cargarAjustes() {
   try {
     const e = await api("estado"); pintarCanales(e.canales);
-    $("nicho").value = (e.canales.find((c) => c.channel_id === canalActual) || {}).nicho || "";
+    const cAct = e.canales.find((c) => c.channel_id === canalActual) || {};
+    $("nicho").value = cAct.nicho || ""; $("excluir").value = cAct.excluir || "";
     const m = ultimoPanel?.metas || (await api("panel")).metas;
     $("m1").value = m.pct_visto; $("m2").value = m.se_quedaron_pct; $("m3").value = m.compartidos_1000; $("m4").value = m.comentarios_1000;
   } catch (err) { fallo("msg5")(err); }
